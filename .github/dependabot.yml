@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      toolchain:
+        dependency-type: development
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet, and npm ci fails with it.
+      # Remove this when https://github.com/typescript-eslint/typescript-eslint/issues/10940 closes.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

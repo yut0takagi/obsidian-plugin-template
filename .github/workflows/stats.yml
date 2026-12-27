@@ -1,0 +1,70 @@
+name: Update download stats
+
+on:
+  schedule:
+    # Obsidian updates its stats file around 00:25 UTC; 03:00 leaves room for delays.
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obsidian-stats
+  cancel-in-progress: false
+
+env:
+  # Not main: its ruleset requires the CI checks, so a bot commit pushed there is rejected.
+  STATS_BRANCH: stats
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Does nothing until the plugin appears in Obsidian's stats file.
+      - name: Check that the plugin is listed
+        id: plugin
+        run: |
+          id=$(jq -r .id manifest.json)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "name=$(jq -r .name manifest.json)" >> "$GITHUB_OUTPUT"
+          if curl -fsSL https://raw.githubusercontent.com/obsidianmd/obsidian-releases/HEAD/community-plugin-stats.json \
+              | jq -e --arg id "$id" 'has($id)' > /dev/null; then
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$id is not in the community plugin stats yet; skipping."
+          fi
+
+      # The action extends the history.json it finds, so run it on top of the stats branch.
+      - name: Switch to the stats branch
+        if: steps.plugin.outputs.listed == 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin "$STATS_BRANCH" > /dev/null; then
+            git fetch --depth 1 origin "$STATS_BRANCH"
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan "$STATS_BRANCH"
+          fi
+
+      - name: Generate the badge and chart
+        if: steps.plugin.outputs.listed == 'true'
+        uses: yut0takagi/obsidian-plugin-stats-badge@974b63c3014725906090fb606b2de2c69fe873a9 # v1
+        with:
+          plugin-id: ${{ steps.plugin.outputs.id }}
+          chart-title: ${{ steps.plugin.outputs.name }} downloads
+
+      - name: Commit if anything changed
+        if: steps.plugin.outputs.listed == 'true'
+        run: |
+          if [ -z "$(git status --porcelain .github/stats)" ]; then
+            echo "No change in download stats."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/stats
+          git commit -m 'chore: update Obsidian download stats [skip ci]'
+          git push origin "HEAD:refs/heads/$STATS_BRANCH"

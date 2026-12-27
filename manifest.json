@@ -1,0 +1,10 @@
+{
+  "id": "plugin-template",
+  "name": "Template",
+  "version": "0.1.0",
+  "minAppVersion": "1.11.4",
+  "description": "Insert a greeting at the cursor.",
+  "author": "Yuto Takagi",
+  "authorUrl": "https://github.com/yut0takagi",
+  "isDesktopOnly": false
+}
